@@ -190,7 +190,7 @@
     beer: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h10v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2zM16 10h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2M6 8a3 3 0 0 1 3-4 3 3 0 0 1 5 0 3 3 0 0 1 2 4"/></svg>',
     trash: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
     lock: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
-    chevron: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" style="color:#9CA3AF"><path d="m9 6 6 6-6 6"/></svg>',
+    chevron: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" class="chev"><path d="m9 6 6 6-6 6"/></svg>',
   };
 
   const beers = (n) => `<span class="value">${n}<small>${beerWord(n)}</small></span>`;
@@ -221,7 +221,7 @@
         </section>`
       : `<section class="hero">
           <div class="eyebrow">Välkommen</div>
-          <div style="font-size:30px;font-weight:800;letter-spacing:-.03em;margin-top:10px;line-height:1.05">${esc(data.teamName)}</div>
+          <div class="hero-title">${esc(data.teamName)}</div>
           <div class="hero-meta"><span>Inga resultat inlagda än</span></div>
         </section>`;
 
@@ -249,8 +249,8 @@
       <div class="section">
         <div class="stats">
           <div class="stat"><div class="k">Spelare</div><div class="v">${data.players.length}</div></div>
-          <div class="stat dark"><div class="k">Pinnar</div><div class="v">${data.pinne.length}<span style="font-size:13px;opacity:.6;font-weight:600"> st</span></div></div>
-          <div class="stat red"><div class="k">Bärsskuld</div><div class="v">${totalDebt}</div></div>
+          <div class="stat dark"><div class="k">Pinnar</div><div class="v">${data.pinne.length}<span class="unit">st</span></div></div>
+          <div class="stat accent"><div class="k">Bärsskuld</div><div class="v">${totalDebt}</div></div>
         </div>
       </div>
 
@@ -284,7 +284,7 @@
         <div class="title">${esc(playerName(f.pid))}</div>
         <div class="sub">${esc(f.reason || (neg ? "Betalat" : "Böter"))} · ${fmtDate(f.date)}</div>
       </div>
-      <span class="value" style="color:${neg ? "var(--muted)" : "var(--red)"}">${neg ? "−" : "+"}${Math.abs(f.amount)}<small>bärs</small></span>
+      <span class="value ${neg ? "muted" : "accent"}">${neg ? "−" : "+"}${Math.abs(f.amount)}<small>bärs</small></span>
     </li>`;
   }
 
@@ -295,7 +295,7 @@
         <div class="title">${r.home ? "" : "@ "}${esc(r.opponent)}</div>
         <div class="sub">${fmtDate(r.date)} · ${r.home ? "Hemma" : "Borta"}</div>
       </div>
-      <span class="pill ${o.cls}" style="${o.cls === "draw" ? "background:var(--blue-soft);color:var(--black)" : ""}">${r.us}–${r.them}</span>
+      <span class="pill ${o.cls}">${r.us}–${r.them}</span>
     </li>`;
   }
 
@@ -327,7 +327,7 @@
         ${[["all", "Totalt"], ["traning", "Träning"], ["match", "Match"]].map(([k, l]) =>
           `<button data-act="pinneFilter" data-v="${k}" class="${pinneFilter === k ? "on" : ""}">${l}</button>`).join("")}
       </div>
-      <div class="section" style="margin-top:14px">
+      <div class="section tight">
         <div class="card">
           ${table.length ? `<ul class="list">${table.map((t) => `
             <li class="row tap" data-act="player" data-id="${t.player.id}">
@@ -350,7 +350,7 @@
     const winners = Object.entries(r.points).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
     const summary = winners.slice(0, 3).map(([id, v]) => `${esc(playerName(id).split(" ")[0])} ${v}`).join(" · ") || "Inga pinnar";
     return `<li class="row ${adminMode ? "tap" : ""}" ${adminMode ? `data-act="editRound" data-id="${r.id}"` : ""}>
-      <div class="avatar" style="background:${r.type === "match" ? "var(--red)" : "var(--black)"};color:#fff;font-size:11px">${r.type === "match" ? "MAT" : "TRÄ"}</div>
+      <div class="avatar type ${r.type === "match" ? "match" : ""}">${r.type === "match" ? "MAT" : "TRÄ"}</div>
       <div class="grow">
         <div class="title">${r.type === "match" ? "Match" : "Träning"}${r.note ? " · " + esc(r.note) : ""}</div>
         <div class="sub">${fmtDate(r.date)} · ${summary}</div>
@@ -367,10 +367,10 @@
     return `
       <h1 class="page-title">Böter</h1>
       <p class="page-sub">Vi betalar i Bärs ${ICON.beer}</p>
-      <div class="section" style="margin-top:14px">
-        <div class="stats" style="grid-template-columns:1fr 1fr">
-          <div class="stat red"><div class="k">Obetalt</div><div class="v">${debt} <span style="font-size:14px;font-weight:600;opacity:.8">bärs</span></div></div>
-          <div class="stat dark"><div class="k">Totalt i år</div><div class="v">${totalEver} <span style="font-size:14px;font-weight:600;opacity:.6">bärs</span></div></div>
+      <div class="section tight">
+        <div class="stats two">
+          <div class="stat accent"><div class="k">Obetalt</div><div class="v">${debt}<span class="unit">bärs</span></div></div>
+          <div class="stat dark"><div class="k">Totalt i år</div><div class="v">${totalEver}<span class="unit">bärs</span></div></div>
         </div>
       </div>
       <div class="section">
@@ -381,7 +381,7 @@
               <div class="rank ${t.balance > 0 && i === 0 ? "r1" : ""}">${i + 1}</div>
               <div class="grow"><div class="title">${esc(t.player.name)}</div>
               <div class="sub">${t.total} bärs totalt</div></div>
-              <span class="value" style="color:${t.balance > 0 ? "var(--red)" : "var(--muted)"}">${t.balance}<small>bärs</small></span>
+              <span class="value ${t.balance > 0 ? "accent" : "muted"}">${t.balance}<small>bärs</small></span>
             </li>`).join("")}</ul>` : `<div class="empty">Inga spelare inlagda än</div>`}
         </div>
       </div>
@@ -399,7 +399,7 @@
     return `
       <h1 class="page-title">Regler</h1>
       <p class="page-sub">Så funkar pinnar och böter</p>
-      <div class="section" style="margin-top:14px">
+      <div class="section tight">
         ${block("Pinneligan", data.rules.pinne, "")}
         ${block("Böter", data.rules.boter, "")}
         ${block("Övrigt", data.rules.ovrigt, "blue")}
@@ -423,7 +423,7 @@
       <div class="stats">
         <div class="stat dark"><div class="k">Placering</div><div class="v">#${t.rank}</div></div>
         <div class="stat"><div class="k">Pinnar</div><div class="v">${t.pts}</div></div>
-        <div class="stat red"><div class="k">Skuld</div><div class="v">${bal}</div></div>
+        <div class="stat accent"><div class="k">Skuld</div><div class="v">${bal}</div></div>
       </div>
       <div class="section">
         <div class="section-head"><span class="eyebrow">Pinnar</span></div>
@@ -437,7 +437,7 @@
         <div class="card">${fines.length ? `<ul class="list">${fines.map((f) => `
           <li class="row"><div class="grow"><div class="title">${esc(f.reason || (f.amount < 0 ? "Betalat" : "Böter"))}</div>
           <div class="sub">${fmtDate(f.date)}</div></div>
-          <span class="value" style="color:${f.amount < 0 ? "var(--muted)" : "var(--red)"}">${f.amount < 0 ? "−" : "+"}${Math.abs(f.amount)}<small>bärs</small></span></li>`).join("")}</ul>`
+          <span class="value ${f.amount < 0 ? "muted" : "accent"}">${f.amount < 0 ? "−" : "+"}${Math.abs(f.amount)}<small>bärs</small></span></li>`).join("")}</ul>`
           : `<div class="empty">Inga böter – bra jobbat</div>`}</div>
       </div>
     `);
@@ -479,7 +479,7 @@
       <h1 class="page-title">Admin</h1>
       <p class="page-sub">Ändringar sparas direkt${REMOTE ? " och syns för alla" : ""}</p>
       <div class="admin-nav">${ADMIN_TABS.map(([k, l]) => `<button data-act="adminTab" data-v="${k}" class="${adminTab === k ? "on" : ""}">${l}</button>`).join("")}</div>
-      <div class="section" style="margin-top:16px">${body}</div>
+      <div class="section tight">${body}</div>
     `;
   }
 
@@ -488,10 +488,10 @@
     return `
       <div class="login">
         <div class="lock">${ICON.lock}</div>
-        <h1 class="page-title center" style="font-size:28px">${first ? "Skapa adminlösenord" : "Admin"}</h1>
+        <h1 class="page-title center login-title">${first ? "Skapa adminlösenord" : "Admin"}</h1>
         <p class="page-sub center">${first ? "Välj ett lösenord som admins ska använda." : "Ange lösenordet för att redigera."}</p>
         <form class="card pad mt-l" id="loginForm">
-          <label class="field" style="margin-top:0"><span>Lösenord</span>
+          <label class="field"><span>Lösenord</span>
             <input class="input" type="password" name="pw" autocomplete="${first ? "new-password" : "current-password"}" required minlength="${first ? 4 : 1}" autofocus>
           </label>
           ${first ? `<label class="field"><span>Upprepa lösenord</span><input class="input" type="password" name="pw2" autocomplete="new-password" required></label>` : ""}
@@ -508,7 +508,7 @@
         <div class="eyebrow">Lägg till spelare</div>
         <div class="inline mt">
           <input class="input" name="name" placeholder="Namn" required autocomplete="off">
-          <input class="input shrink" name="number" placeholder="Nr" inputmode="numeric" style="width:72px">
+          <input class="input shrink nr" name="number" placeholder="Nr" inputmode="numeric">
         </div>
         <button class="btn block mt" type="submit">Lägg till</button>
       </form>
@@ -519,7 +519,7 @@
             <div class="avatar">${esc(initials(p.name))}</div>
             <div class="grow"><div class="title">${esc(p.name)}</div><div class="sub">${p.number ? "#" + esc(p.number) + " · " : ""}${pinneTable().find((t) => t.player.id === p.id).pts} p · ${fineBalance(p.id)} bärs</div></div>
             <button class="icon-btn" data-act="renamePlayer" data-id="${p.id}" aria-label="Ändra">✎</button>
-            <button class="icon-btn red" data-act="deletePlayer" data-id="${p.id}" aria-label="Ta bort">${ICON.trash}</button>
+            <button class="icon-btn danger" data-act="deletePlayer" data-id="${p.id}" aria-label="Ta bort">${ICON.trash}</button>
           </li>`).join("")}</ul>` : `<div class="empty">Inga spelare än – lägg till ovan</div>`}</div>
       </div>`;
   }
@@ -536,29 +536,29 @@
     const rounds = [...data.pinne].sort(byDateDesc);
     return `
       <div class="card pad">
-        <div class="section-head" style="margin:0 0 4px"><span class="eyebrow">${d.id ? "Redigera omgång" : "Ny pinneomgång"}</span>
+        <div class="section-head flush"><span class="eyebrow">${d.id ? "Redigera omgång" : "Ny pinneomgång"}</span>
           ${d.id ? `<a href="#" data-act="cancelRound">Avbryt</a>` : ""}</div>
         <div class="seg">
           <button data-act="roundType" data-v="traning" class="${d.type === "traning" ? "on" : ""}">Träning</button>
           <button data-act="roundType" data-v="match" class="${d.type === "match" ? "on" : ""}">Match</button>
         </div>
         <div class="inline mt">
-          <label class="field" style="margin:0"><span>Datum</span><input class="input" type="date" id="roundDate" value="${esc(d.date)}"></label>
-          <label class="field" style="margin:0"><span>Notering</span><input class="input" id="roundNote" value="${esc(d.note)}" placeholder="${d.type === "match" ? "Motståndare" : "Valfritt"}"></label>
+          <label class="field"><span>Datum</span><input class="input" type="date" id="roundDate" value="${esc(d.date)}"></label>
+          <label class="field"><span>Notering</span><input class="input" id="roundNote" value="${esc(d.note)}" placeholder="${d.type === "match" ? "Motståndare" : "Valfritt"}"></label>
         </div>
         <div class="field"><span>Pinnar per spelare</span></div>
-        <div class="card" style="box-shadow:none;border:1.5px solid var(--line)"><ul class="list">${players.map((p) => {
+        <div class="card inset"><ul class="list">${players.map((p) => {
           const v = Number(d.points[p.id] || 0);
-          return `<li class="row" style="padding:10px 12px">
-            <div class="grow"><div class="title" style="font-size:15px">${esc(p.name)}</div></div>
+          return `<li class="row compact">
+            <div class="grow"><div class="title">${esc(p.name)}</div></div>
             <div class="stepper">
-              <button class="icon-btn" data-act="pt" data-id="${p.id}" data-d="-1" ${v ? "" : "disabled style='opacity:.35'"}>−</button>
-              <span class="num" style="${v ? "color:var(--red)" : "color:#C4C9D0"}">${v}</span>
+              <button class="icon-btn" data-act="pt" data-id="${p.id}" data-d="-1" ${v ? "" : "disabled"}>−</button>
+              <span class="num ${v ? "accent" : "zero"}">${v}</span>
               <button class="icon-btn dark" data-act="pt" data-id="${p.id}" data-d="1">+</button>
             </div>
           </li>`;
         }).join("")}</ul></div>
-        <button class="btn red block mt-l" data-act="saveRound" ${total ? "" : "disabled"}>${d.id ? "Spara ändringar" : "Spara omgång"} · ${total} p</button>
+        <button class="btn accent block mt-l" data-act="saveRound" ${total ? "" : "disabled"}>${d.id ? "Spara ändringar" : "Spara omgång"} · ${total} p</button>
         ${d.id ? `<button class="btn ghost block mt" data-act="deleteRound" data-id="${d.id}">Ta bort omgången</button>` : ""}
       </div>
       <div class="section">
@@ -587,32 +587,32 @@
           </select>
         </label>
         <div class="field"><span>Anledning</span></div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px">
+        <div class="chips">
           ${FINE_PRESETS.map(([r, a]) => `<button type="button" class="btn small ${fineDraft.reason === r ? "" : "ghost"}" data-act="finePreset" data-r="${esc(r)}" data-a="${a}">${esc(r)}</button>`).join("")}
         </div>
         <input class="input mt" name="reason" value="${esc(fineDraft.reason)}" placeholder="Eller skriv egen anledning">
-        <div class="inline mt" style="align-items:flex-end">
-          <label class="field" style="margin:0"><span>Datum</span><input class="input" type="date" name="date" value="${esc(fineDraft.date)}"></label>
-          <div class="field shrink" style="margin:0"><span>Bärs</span>
-            <div class="stepper" style="height:48px">
+        <div class="inline mt end">
+          <label class="field"><span>Datum</span><input class="input" type="date" name="date" value="${esc(fineDraft.date)}"></label>
+          <div class="field shrink"><span>Bärs</span>
+            <div class="stepper tall">
               <button type="button" class="icon-btn" data-act="fineAmt" data-d="-1">−</button>
               <span class="num" id="fineAmt">${fineDraft.amount}</span>
               <button type="button" class="icon-btn dark" data-act="fineAmt" data-d="1">+</button>
             </div>
           </div>
         </div>
-        <button class="btn red block mt-l" type="submit">Lägg till bot</button>
+        <button class="btn accent block mt-l" type="submit">Lägg till bot</button>
       </form>
 
       <div class="section">
         <div class="section-head"><span class="eyebrow">Höj / sänk skuld</span></div>
-        <div class="hint" style="margin-bottom:8px">− registrerar att spelaren betalat 1 bärs. + lägger på 1 bärs.</div>
+        <div class="hint mb">− registrerar att spelaren betalat 1 bärs. + lägger på 1 bärs.</div>
         <div class="card"><ul class="list">${table.map((t) => `
-          <li class="row" style="padding:10px 14px">
-            <div class="grow"><div class="title" style="font-size:15px">${esc(t.player.name)}</div></div>
+          <li class="row compact">
+            <div class="grow"><div class="title">${esc(t.player.name)}</div></div>
             <div class="stepper">
               <button class="icon-btn" data-act="adjFine" data-id="${t.player.id}" data-d="-1">−</button>
-              <span class="num" style="color:${t.balance > 0 ? "var(--red)" : "var(--muted)"}">${t.balance}</span>
+              <span class="num ${t.balance > 0 ? "accent" : "muted"}">${t.balance}</span>
               <button class="icon-btn dark" data-act="adjFine" data-id="${t.player.id}" data-d="1">+</button>
             </div>
           </li>`).join("")}</ul></div>
@@ -622,10 +622,10 @@
         <div class="section-head"><span class="eyebrow">Historik</span></div>
         <div class="card">${log.length ? `<ul class="list">${log.map((f) => `
           <li class="row">
-            <div class="grow"><div class="title" style="font-size:15px">${esc(playerName(f.pid))}</div>
+            <div class="grow"><div class="title">${esc(playerName(f.pid))}</div>
             <div class="sub">${esc(f.reason || "")} · ${fmtDate(f.date)}</div></div>
-            <span class="value" style="font-size:15px;color:${f.amount < 0 ? "var(--muted)" : "var(--red)"}">${f.amount > 0 ? "+" : "−"}${Math.abs(f.amount)}</span>
-            <button class="icon-btn red" data-act="deleteFine" data-id="${f.id}" aria-label="Ta bort">${ICON.trash}</button>
+            <span class="value ${f.amount < 0 ? "muted" : "accent"}">${f.amount > 0 ? "+" : "−"}${Math.abs(f.amount)}</span>
+            <button class="icon-btn danger" data-act="deleteFine" data-id="${f.id}" aria-label="Ta bort">${ICON.trash}</button>
           </li>`).join("")}</ul>` : `<div class="empty">Inga böter än</div>`}</div>
       </div>`;
   }
@@ -637,14 +637,14 @@
         <div class="eyebrow">Nytt resultat</div>
         <label class="field"><span>Motståndare</span><input class="input" name="opponent" required autocomplete="off" placeholder="t.ex. IFK Exempel"></label>
         <div class="inline mt">
-          <label class="field" style="margin:0"><span>Datum</span><input class="input" type="date" name="date" value="${today()}"></label>
-          <label class="field" style="margin:0"><span>Plats</span>
+          <label class="field"><span>Datum</span><input class="input" type="date" name="date" value="${today()}"></label>
+          <label class="field"><span>Plats</span>
             <select class="input" name="home"><option value="1">Hemma</option><option value="0">Borta</option></select>
           </label>
         </div>
         <div class="inline mt">
-          <label class="field" style="margin:0"><span>Vi (${esc(data.teamName)})</span><input class="input" name="us" type="number" min="0" inputmode="numeric" required value="0"></label>
-          <label class="field" style="margin:0"><span>Dom</span><input class="input" name="them" type="number" min="0" inputmode="numeric" required value="0"></label>
+          <label class="field"><span>Vi (${esc(data.teamName)})</span><input class="input" name="us" type="number" min="0" inputmode="numeric" required value="0"></label>
+          <label class="field"><span>Dom</span><input class="input" name="them" type="number" min="0" inputmode="numeric" required value="0"></label>
         </div>
         <button class="btn block mt-l" type="submit">Spara resultat</button>
       </form>
@@ -652,9 +652,9 @@
         <div class="section-head"><span class="eyebrow">Inlagda matcher</span></div>
         <div class="card">${results.length ? `<ul class="list">${results.map((r) => `
           <li class="row">
-            <div class="grow"><div class="title" style="font-size:15px">${r.home ? "" : "@ "}${esc(r.opponent)}</div><div class="sub">${fmtDate(r.date)}</div></div>
-            <span class="pill ${outcome(r).cls}" style="${outcome(r).cls === "draw" ? "background:var(--blue-soft);color:var(--black)" : ""}">${r.us}–${r.them}</span>
-            <button class="icon-btn red" data-act="deleteResult" data-id="${r.id}" aria-label="Ta bort">${ICON.trash}</button>
+            <div class="grow"><div class="title">${r.home ? "" : "@ "}${esc(r.opponent)}</div><div class="sub">${fmtDate(r.date)}</div></div>
+            <span class="pill ${outcome(r).cls}">${r.us}–${r.them}</span>
+            <button class="icon-btn danger" data-act="deleteResult" data-id="${r.id}" aria-label="Ta bort">${ICON.trash}</button>
           </li>`).join("")}</ul>` : `<div class="empty">Inga resultat än</div>`}</div>
       </div>`;
   }
@@ -662,9 +662,9 @@
   function adminRules() {
     return `
       <form class="card pad" id="rulesForm">
-        <label class="field" style="margin-top:0"><span>Regler för pinneligan</span><textarea class="input" name="pinne">${esc(data.rules.pinne)}</textarea></label>
+        <label class="field"><span>Regler för pinneligan</span><textarea class="input" name="pinne">${esc(data.rules.pinne)}</textarea></label>
         <label class="field"><span>Regler för böter</span><textarea class="input" name="boter">${esc(data.rules.boter)}</textarea></label>
-        <label class="field"><span>Övrigt (valfritt)</span><textarea class="input" name="ovrigt" style="min-height:90px">${esc(data.rules.ovrigt)}</textarea></label>
+        <label class="field"><span>Övrigt (valfritt)</span><textarea class="input short" name="ovrigt">${esc(data.rules.ovrigt)}</textarea></label>
         <button class="btn block mt-l" type="submit">Spara regler</button>
       </form>`;
   }
@@ -672,7 +672,7 @@
   function adminSettings() {
     return `
       <form class="card pad" id="teamForm">
-        <label class="field" style="margin-top:0"><span>Lagnamn</span><input class="input" name="teamName" value="${esc(data.teamName)}" required></label>
+        <label class="field"><span>Lagnamn</span><input class="input" name="teamName" value="${esc(data.teamName)}" required></label>
         <button class="btn block mt" type="submit">Spara</button>
       </form>
       <form class="card pad mt" id="pwForm">
@@ -687,7 +687,7 @@
           : "Datan sparas bara i den här webbläsaren. Fyll i <b>DATABASE_URL</b> i <code>config.js</code> för att spelarna ska se ändringarna."}</div>
         <div class="inline mt">
           <button class="btn ghost" data-act="export">Exportera</button>
-          <label class="btn ghost" style="cursor:pointer">Importera<input type="file" accept="application/json" id="importFile" hidden></label>
+          <label class="btn ghost">Importera<input type="file" accept="application/json" id="importFile" hidden></label>
         </div>
         <button class="btn ghost block mt" data-act="newSeason">Ny säsong (nollställ pinne & böter)</button>
       </div>
