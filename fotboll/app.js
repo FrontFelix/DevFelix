@@ -47,7 +47,7 @@
       players: arr(d.players),
       pinne: arr(d.pinne).map((p) => ({ ...p, points: p.points || {} })),
       fines: arr(d.fines),
-      results: arr(d.results),
+      results: arr(d.results).map((r) => ({ ...r, stats: r.stats || {} })),
       rules: { ...base.rules, ...(d.rules || {}) },
     };
   }
@@ -104,6 +104,7 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const today = () => new Date().toISOString().slice(0, 10);
   const initials = (n) => String(n || "?").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  const shortName = (n) => { const w = String(n || "").trim().split(/\s+/); return w.length > 1 ? `${w[0]} ${w[w.length - 1][0]}.` : w[0]; };
   const playerById = (id) => data.players.find((p) => p.id === id);
   const playerName = (id) => (playerById(id) || {}).name || "Borttagen spelare";
   const byDateDesc = (a, b) => (b.date || "").localeCompare(a.date || "") || (b.created || 0) - (a.created || 0);
@@ -174,6 +175,41 @@
       .sort((a, b) => b.balance - a.balance || a.player.name.localeCompare(b.player.name, "sv"));
   }
 
+  function playerStats() {
+    const rows = data.players.map((p) => {
+      let g = 0, a = 0, games = 0;
+      data.results.forEach((r) => {
+        const st = (r.stats || {})[p.id];
+        if (st && (st.g || st.a)) { g += Number(st.g || 0); a += Number(st.a || 0); games++; }
+      });
+      return { player: p, g, a, pts: g + a, games };
+    });
+    return rows;
+  }
+
+  function rankBy(rows, key) {
+    const sorted = [...rows].sort((x, y) => y[key] - x[key] || y.pts - x.pts || x.player.name.localeCompare(y.player.name, "sv"));
+    let last = null, rank = 0;
+    sorted.forEach((r, i) => { if (r[key] !== last) { rank = i + 1; last = r[key]; } r.rank = rank; });
+    return sorted;
+  }
+
+  function record() {
+    const rec = { w: 0, d: 0, l: 0, gf: 0, ga: 0 };
+    data.results.forEach((r) => {
+      rec.gf += r.us; rec.ga += r.them;
+      if (r.us > r.them) rec.w++; else if (r.us < r.them) rec.l++; else rec.d++;
+    });
+    return rec;
+  }
+
+  function scorersText(r) {
+    const st = r.stats || {};
+    return Object.entries(st).filter(([, v]) => v.g > 0)
+      .sort((a, b) => b[1].g - a[1].g)
+      .map(([id, v]) => playerName(id).split(" ")[0] + (v.g > 1 ? " " + v.g : "")).join(", ");
+  }
+
   const latestResult = () => [...data.results].sort(byDateDesc)[0];
 
   function outcome(r) {
@@ -217,6 +253,7 @@
             <div class="score">${r.home ? r.us : r.them}–${r.home ? r.them : r.us}</div>
             <div class="score-team right">${esc(r.home ? r.opponent : data.teamName)}</div>
           </div>
+          ${scorersText(r) ? `<div class="hero-scorers">⚽ ${esc(scorersText(r))}</div>` : ""}
           <div class="hero-meta"><span>${fmtDate(r.date)} · ${r.home ? "Hemma" : "Borta"}</span><span class="pill ${outcome(r).cls}">${outcome(r).label}</span></div>
         </section>`
       : `<section class="hero">
@@ -308,10 +345,11 @@
     return `<div class="card"><ul class="list">${hits.map((p) => {
       const t = table.find((x) => x.player.id === p.id);
       const b = fineBalance(p.id);
+      const ps = playerStats().find((x) => x.player.id === p.id);
       return `<li class="row tap" data-act="player" data-id="${p.id}">
         <div class="avatar">${esc(initials(p.name))}</div>
         <div class="grow"><div class="title">${esc(p.name)}</div>
-        <div class="sub">#${t.rank} i pinneligan · ${t.pts} p · ${b} bärs i skuld</div></div>
+        <div class="sub">${t.pts} p · ${ps.g} mål · ${ps.a} assist · ${b} bärs</div></div>
         ${ICON.chevron}
       </li>`;
     }).join("")}</ul></div>`;
@@ -392,6 +430,53 @@
     `;
   }
 
+  let statsFilter = "g";
+
+  function viewStats() {
+    const rec = record();
+    const key = statsFilter;
+    const rows = rankBy(playerStats(), key);
+    const unit = { g: "mål", a: "ass", pts: "p" }[key];
+    const matches = [...data.results].sort(byDateDesc).slice(0, 10);
+    return `
+      <h1 class="page-title">Statistik</h1>
+      <p class="page-sub">${data.results.length} ${data.results.length === 1 ? "match" : "matcher"} spelade</p>
+      <div class="section tight">
+        <div class="stats four">
+          <div class="stat accent"><div class="k">Vinst</div><div class="v">${rec.w}</div></div>
+          <div class="stat"><div class="k">Oavgj.</div><div class="v">${rec.d}</div></div>
+          <div class="stat dark"><div class="k">Förlust</div><div class="v">${rec.l}</div></div>
+          <div class="stat"><div class="k">Mål</div><div class="v">${rec.gf}<span class="unit">–${rec.ga}</span></div></div>
+        </div>
+      </div>
+      <div class="seg">
+        ${[["g", "Mål"], ["a", "Assist"], ["pts", "Poäng"]].map(([k, l]) =>
+          `<button data-act="statsFilter" data-v="${k}" class="${key === k ? "on" : ""}">${l}</button>`).join("")}
+      </div>
+      <div class="section tight">
+        <div class="card">
+          ${rows.length ? `<ul class="list">${rows.map((t) => `
+            <li class="row tap" data-act="player" data-id="${t.player.id}">
+              <div class="rank ${t[key] && t.rank <= 3 ? "r" + t.rank : ""}">${t.rank}</div>
+              <div class="grow"><div class="title">${esc(t.player.name)}</div>
+              <div class="sub">${t.g} mål · ${t.a} assist</div></div>
+              <span class="value">${t[key]}<small>${unit}</small></span>
+            </li>`).join("")}</ul>` : `<div class="empty">Inga spelare inlagda än</div>`}
+        </div>
+      </div>
+      ${matches.length ? `
+      <div class="section">
+        <div class="section-head"><span class="eyebrow">Matcher</span></div>
+        <div class="card"><ul class="list">${matches.map((r) => `
+          <li class="row">
+            <div class="grow"><div class="title">${r.home ? "" : "@ "}${esc(r.opponent)}</div>
+            <div class="sub">${fmtDate(r.date)}${scorersText(r) ? " · ⚽ " + esc(scorersText(r)) : ""}</div></div>
+            <span class="pill ${outcome(r).cls}">${r.us}–${r.them}</span>
+          </li>`).join("")}</ul></div>
+      </div>` : ""}
+    `;
+  }
+
   function viewRegler() {
     const block = (title, text, dot) => text && text.trim()
       ? `<div class="card pad rules-block"><h3><span class="dot ${dot}"></span>${title}</h3><div class="rules">${esc(text)}</div></div>`
@@ -412,6 +497,7 @@
     if (!p) return;
     const t = pinneTable().find((x) => x.player.id === id);
     const bal = fineBalance(id);
+    const ps = playerStats().find((x) => x.player.id === id);
     const rounds = data.pinne.filter((r) => Number(r.points[id] || 0) > 0).sort(byDateDesc).slice(0, 10);
     const fines = data.fines.filter((f) => f.pid === id).sort(byDateDesc).slice(0, 10);
     sheet(`
@@ -424,6 +510,11 @@
         <div class="stat dark"><div class="k">Placering</div><div class="v">#${t.rank}</div></div>
         <div class="stat"><div class="k">Pinnar</div><div class="v">${t.pts}</div></div>
         <div class="stat accent"><div class="k">Skuld</div><div class="v">${bal}</div></div>
+      </div>
+      <div class="stats mt-s">
+        <div class="stat"><div class="k">Mål</div><div class="v">${ps.g}</div></div>
+        <div class="stat"><div class="k">Assist</div><div class="v">${ps.a}</div></div>
+        <div class="stat"><div class="k">Poäng</div><div class="v">${ps.pts}</div></div>
       </div>
       <div class="section">
         <div class="section-head"><span class="eyebrow">Pinnar</span></div>
@@ -466,14 +557,14 @@
 
   const ADMIN_TABS = [
     ["spelare", "Spelare"], ["pinne", "Pinne"], ["boter", "Böter"],
-    ["resultat", "Resultat"], ["regler", "Regler"], ["installningar", "Inställningar"],
+    ["resultat", "Resultat"], ["dela", "Dela"], ["regler", "Regler"], ["installningar", "Inställningar"],
   ];
 
   function viewAdmin() {
     if (!isAdmin()) return viewLogin();
     const body = {
       spelare: adminPlayers, pinne: adminPinne, boter: adminBoter,
-      resultat: adminResults, regler: adminRules, installningar: adminSettings,
+      resultat: adminResults, dela: adminShare, regler: adminRules, installningar: adminSettings,
     }[adminTab]();
     return `
       <h1 class="page-title">Admin</h1>
@@ -630,33 +721,188 @@
       </div>`;
   }
 
+  let resultDraft = null;
+  const newResultDraft = () => ({ id: null, opponent: "", date: today(), home: true, us: 0, them: 0, stats: {} });
+
   function adminResults() {
+    const d = resultDraft || (resultDraft = newResultDraft());
     const results = [...data.results].sort(byDateDesc);
-    return `
-      <form class="card pad" id="resultForm">
-        <div class="eyebrow">Nytt resultat</div>
-        <label class="field"><span>Motståndare</span><input class="input" name="opponent" required autocomplete="off" placeholder="t.ex. IFK Exempel"></label>
-        <div class="inline mt">
-          <label class="field"><span>Datum</span><input class="input" type="date" name="date" value="${today()}"></label>
-          <label class="field"><span>Plats</span>
-            <select class="input" name="home"><option value="1">Hemma</option><option value="0">Borta</option></select>
-          </label>
-        </div>
-        <div class="inline mt">
-          <label class="field"><span>Vi (${esc(data.teamName)})</span><input class="input" name="us" type="number" min="0" inputmode="numeric" required value="0"></label>
-          <label class="field"><span>Dom</span><input class="input" name="them" type="number" min="0" inputmode="numeric" required value="0"></label>
-        </div>
-        <button class="btn block mt-l" type="submit">Spara resultat</button>
-      </form>
-      <div class="section">
-        <div class="section-head"><span class="eyebrow">Inlagda matcher</span></div>
-        <div class="card">${results.length ? `<ul class="list">${results.map((r) => `
-          <li class="row">
-            <div class="grow"><div class="title">${r.home ? "" : "@ "}${esc(r.opponent)}</div><div class="sub">${fmtDate(r.date)}</div></div>
-            <span class="pill ${outcome(r).cls}">${r.us}–${r.them}</span>
-            <button class="icon-btn danger" data-act="deleteResult" data-id="${r.id}" aria-label="Ta bort">${ICON.trash}</button>
-          </li>`).join("")}</ul>` : `<div class="empty">Inga resultat än</div>`}</div>
+    const players = [...data.players].sort((a, b) => a.name.localeCompare(b.name, "sv"));
+    const goals = Object.values(d.stats).reduce((s, v) => s + Number(v.g || 0), 0);
+    const step = (act, attrs, v, min) => `
+      <div class="stepper">
+        <button type="button" class="icon-btn" data-act="${act}" ${attrs} data-d="-1" ${v > min ? "" : "disabled"}>−</button>
+        <span class="num ${v ? "accent" : "zero"}">${v}</span>
+        <button type="button" class="icon-btn dark" data-act="${act}" ${attrs} data-d="1">+</button>
       </div>`;
+    return `
+      <div class="card pad">
+        <div class="section-head flush"><span class="eyebrow">${d.id ? "Redigera match" : "Ny match"}</span>
+          ${d.id ? `<a href="#" data-act="cancelResult">Avbryt</a>` : ""}</div>
+        <label class="field"><span>Motståndare</span><input class="input" id="resOpp" value="${esc(d.opponent)}" autocomplete="off" placeholder="t.ex. IFK Exempel"></label>
+        <div class="inline mt">
+          <label class="field"><span>Datum</span><input class="input" type="date" id="resDate" value="${esc(d.date)}"></label>
+          <div class="field"><span>Plats</span>
+            <div class="seg">
+              <button type="button" data-act="resHome" data-v="1" class="${d.home ? "on" : ""}">Hemma</button>
+              <button type="button" data-act="resHome" data-v="0" class="${d.home ? "" : "on"}">Borta</button>
+            </div>
+          </div>
+        </div>
+        <div class="score-edit mt-l">
+          <div class="score-side"><span>${esc(data.teamName)}</span>${step("resScore", 'data-k="us"', d.us, 0)}</div>
+          <div class="score-dash">–</div>
+          <div class="score-side"><span>${esc(d.opponent || "Motståndare")}</span>${step("resScore", 'data-k="them"', d.them, 0)}</div>
+        </div>
+        ${players.length ? `
+        <div class="field"><span>Mål & assist</span></div>
+        <div class="card inset">
+          <div class="row compact stat-head"><div class="grow"></div><div class="col">Mål</div><div class="col">Assist</div></div>
+          <ul class="list">${players.map((p) => {
+            const st = d.stats[p.id] || {};
+            return `<li class="row compact">
+              <div class="grow"><div class="title" title="${esc(p.name)}">${esc(shortName(p.name))}</div></div>
+              ${step("resStat", `data-id="${p.id}" data-k="g"`, st.g || 0, 0)}
+              ${step("resStat", `data-id="${p.id}" data-k="a"`, st.a || 0, 0)}
+            </li>`;
+          }).join("")}</ul>
+        </div>
+        <div class="hint mt ${goals > d.us ? "warn" : ""}">${goals} av ${d.us} mål har en målskytt${goals > d.us ? " – fler målskyttar än gjorda mål" : ""}</div>` : ""}
+        <button class="btn accent block mt-l" data-act="saveResult">${d.id ? "Spara ändringar" : "Spara match"}</button>
+        ${d.id ? `<button class="btn ghost block mt" data-act="deleteResult" data-id="${d.id}">Ta bort matchen</button>` : ""}
+      </div>
+      <div class="section">
+        <div class="section-head"><span class="eyebrow">Inlagda matcher · tryck för att ändra</span></div>
+        <div class="card">${results.length ? `<ul class="list">${results.map((r) => `
+          <li class="row tap" data-act="editResult" data-id="${r.id}">
+            <div class="grow"><div class="title">${r.home ? "" : "@ "}${esc(r.opponent)}</div>
+            <div class="sub">${fmtDate(r.date)}${scorersText(r) ? " · ⚽ " + esc(scorersText(r)) : ""}</div></div>
+            <span class="pill ${outcome(r).cls}">${r.us}–${r.them}</span>
+            ${ICON.chevron}
+          </li>`).join("")}</ul>` : `<div class="empty">Inga matcher än</div>`}</div>
+      </div>`;
+  }
+
+  // ── Dela-bilder (9:16 för Snapchat/Instagram story) ──
+  let shareKind = "pinne";
+  const SHARE_KINDS = [["pinne", "Pinneligan"], ["mal", "Skytteliga"], ["boter", "Böter"], ["match", "Senaste match"]];
+
+  function adminShare() {
+    return `
+      <div class="card pad">
+        <div class="eyebrow">Välj bild</div>
+        <div class="chips mt">
+          ${SHARE_KINDS.map(([k, l]) => `<button type="button" class="btn small ${shareKind === k ? "" : "ghost"}" data-act="shareKind" data-v="${k}">${l}</button>`).join("")}
+        </div>
+        <div class="share-preview mt-l"><canvas id="shareCanvas" width="1080" height="1920"></canvas></div>
+        <div class="inline mt-l">
+          <button class="btn accent" data-act="shareImage">Dela</button>
+          <button class="btn ghost" data-act="saveImage">Spara bild</button>
+        </div>
+        <div class="hint mt">På mobilen öppnar <b>Dela</b> telefonens delningsmeny – välj Snapchat. Annars: spara bilden och skicka den från kamerarullen.</div>
+      </div>`;
+  }
+
+  function drawShare() {
+    const cv = $("#shareCanvas");
+    if (!cv) return;
+    const c = cv.getContext("2d");
+    const W = 1080, H = 1920, F = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+    const BLUE = "#2158E8", POWDER = "#BFDDF0";
+    // bakgrund
+    c.fillStyle = "#0B0B0C"; c.fillRect(0, 0, W, H);
+    let g = c.createRadialGradient(W * 0.85, H * 0.12, 0, W * 0.85, H * 0.12, W * 0.95);
+    g.addColorStop(0, "rgba(33,88,232,.95)"); g.addColorStop(0.5, "rgba(33,88,232,.3)"); g.addColorStop(1, "rgba(33,88,232,0)");
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    g = c.createRadialGradient(W * 0.1, H * 1.02, 0, W * 0.1, H * 1.02, W * 0.9);
+    g.addColorStop(0, "rgba(191,221,240,.28)"); g.addColorStop(1, "rgba(191,221,240,0)");
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+
+    const text = (t, x, y, size, weight = 800, color = "#fff", align = "left", maxW) => {
+      c.font = `${weight} ${size}px ${F}`; c.fillStyle = color; c.textAlign = align; c.textBaseline = "alphabetic";
+      t = String(t);
+      if (maxW) while (c.measureText(t).width > maxW && t.length > 1) t = t.slice(0, -2) + "…";
+      c.fillText(t, x, y);
+    };
+    const spaced = (t, x, y, size, color) => { c.save(); c.letterSpacing = "6px"; text(t.toUpperCase(), x, y, size, 700, color); c.restore(); };
+    const circle = (x, y, r, fill) => { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); };
+    const rrect = (x, y, w, h, r, fill) => { c.beginPath(); c.roundRect(x, y, w, h, r); c.fillStyle = fill; c.fill(); };
+
+    const PAD = 90;
+    // header
+    c.beginPath(); c.roundRect(PAD, 150, 64, 64, 18);
+    const lg = c.createRadialGradient(PAD + 20, 170, 0, PAD + 32, 182, 60);
+    lg.addColorStop(0, "#5B8BFF"); lg.addColorStop(0.5, BLUE); lg.addColorStop(1, "#0B0B0C"); c.fillStyle = lg; c.fill();
+    text(data.teamName, PAD + 90, 198, 44, 800);
+    const dateStr = new Date().toLocaleDateString("sv-SE", { day: "numeric", month: "long", year: "numeric" });
+
+    const list = (title, sub, rows, valueLabel) => {
+      spaced(sub, PAD, 340, 30, "rgba(255,255,255,.65)");
+      text(title, PAD, 450, 112, 800);
+      const top = 540, rowH = 104, max = 11;
+      if (!rows.length) { text("Inget att visa än", PAD, top + 120, 44, 600, "rgba(255,255,255,.6)"); return; }
+      rows.slice(0, max).forEach((r, i) => {
+        const y = top + i * rowH;
+        if (i < 3) rrect(PAD - 20, y, W - 2 * PAD + 40, rowH - 14, 28, i === 0 ? "rgba(33,88,232,.95)" : "rgba(255,255,255,.08)");
+        else rrect(PAD - 20, y, W - 2 * PAD + 40, rowH - 14, 28, "rgba(255,255,255,.04)");
+        const cy = y + (rowH - 14) / 2;
+        circle(PAD + 34, cy, 30, i === 0 ? "#fff" : i === 1 ? POWDER : i === 2 ? "rgba(191,221,240,.55)" : "rgba(255,255,255,.12)");
+        text(r.rank, PAD + 34, cy + 11, 30, 800, i < 3 ? "#0B0B0C" : "#fff", "center");
+        text(r.name, PAD + 90, cy + 8, 40, 700, "#fff", "left", W - 2 * PAD - 330);
+        if (r.sub) text(r.sub, W - PAD - 150, cy + 8, 28, 600, "rgba(255,255,255,.6)", "right");
+        text(r.value, W - PAD - 40, cy + 14, 52, 800, "#fff", "right");
+        text(valueLabel, W - PAD, cy + 14, 26, 600, "rgba(255,255,255,.6)", "right");
+      });
+      if (rows.length > max) text(`+ ${rows.length - max} till`, PAD, top + max * rowH + 40, 30, 600, "rgba(255,255,255,.5)");
+    };
+
+    if (shareKind === "pinne") {
+      const rows = pinneTable().filter((t) => t.pts > 0).map((t) => ({ rank: t.rank, name: t.player.name, value: t.pts }));
+      list("Pinneligan", "Ställning · " + dateStr, rows, "p");
+    } else if (shareKind === "mal") {
+      const rows = rankBy(playerStats(), "g").filter((t) => t.g || t.a).map((t) => ({ rank: t.rank, name: t.player.name, value: t.g, sub: `${t.a} ass` }));
+      list("Skytteliga", "Mål & assist · " + dateStr, rows, "mål");
+    } else if (shareKind === "boter") {
+      const rows = fineTable().filter((t) => t.balance > 0).map((t, i) => ({ rank: i + 1, name: t.player.name, value: t.balance }));
+      list("Bärslistan", "Obetalda böter · " + dateStr, rows, "bärs");
+    } else {
+      const r = latestResult();
+      spaced("Slutresultat", PAD, 340, 30, "rgba(255,255,255,.65)");
+      if (!r) { text("Ingen match inlagd än", PAD, 460, 56, 700); }
+      else {
+        const o = outcome(r);
+        const homeName = r.home ? data.teamName : r.opponent, awayName = r.home ? r.opponent : data.teamName;
+        text(homeName, W / 2, 560, 56, 700, "#fff", "center", W - 2 * PAD);
+        text(`${r.home ? r.us : r.them}–${r.home ? r.them : r.us}`, W / 2, 860, 300, 800, "#fff", "center");
+        text(awayName, W / 2, 1000, 56, 700, "#fff", "center", W - 2 * PAD);
+        const pillW = 260;
+        rrect(W / 2 - pillW / 2, 1060, pillW, 76, 38, o.cls === "win" ? POWDER : o.cls === "loss" ? "#fff" : "rgba(255,255,255,.18)");
+        text(o.label, W / 2, 1111, 36, 800, o.cls === "draw" ? "#fff" : "#0B0B0C", "center");
+        text(`${fmtDate(r.date)} · ${r.home ? "Hemma" : "Borta"}`, W / 2, 1210, 34, 600, "rgba(255,255,255,.65)", "center");
+        const st = Object.entries(r.stats || {}).filter(([, v]) => v.g || v.a).sort((a, b) => (b[1].g - a[1].g) || (b[1].a - a[1].a));
+        if (st.length) {
+          spaced("Målskyttar & assist", PAD, 1340, 28, "rgba(255,255,255,.65)");
+          st.slice(0, 6).forEach(([id, v], i) => {
+            const y = 1420 + i * 72;
+            text(playerName(id), PAD, y, 40, 700, "#fff", "left", W - 2 * PAD - 300);
+            const parts = [v.g ? `${v.g} mål` : "", v.a ? `${v.a} ass` : ""].filter(Boolean).join("  ·  ");
+            text(parts, W - PAD, y, 38, 700, "#fff", "right");
+          });
+        }
+      }
+    }
+    // footer
+    text(location.host || "", W / 2, H - 110, 28, 600, "rgba(255,255,255,.45)", "center");
+  }
+
+  function shareFile() {
+    return new Promise((res) => $("#shareCanvas").toBlob((b) =>
+      res(new File([b], `${data.teamName.replace(/\W+/g, "-").toLowerCase()}-${shareKind}-${today()}.png`, { type: "image/png" })), "image/png"));
+  }
+  function downloadFile(file) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
   function adminRules() {
@@ -699,7 +945,7 @@
   // ─────────────────────────────────────────────────────────
   function route() {
     const h = location.hash.replace(/^#\/?/, "").split("?")[0];
-    return ["pinne", "boter", "regler", "admin"].includes(h) ? h : "home";
+    return ["pinne", "stats", "boter", "regler", "admin"].includes(h) ? h : "home";
   }
 
   let lastRoute = null;
@@ -707,7 +953,8 @@
     const r = route();
     const app = $("#app");
     const focusedId = document.activeElement && document.activeElement.id;
-    app.innerHTML = { home: viewHome, pinne: viewPinne, boter: viewBoter, regler: viewRegler, admin: viewAdmin }[r]();
+    app.innerHTML = { home: viewHome, pinne: viewPinne, stats: viewStats, boter: viewBoter, regler: viewRegler, admin: viewAdmin }[r]();
+    if (r === "admin" && adminTab === "dela" && isAdmin()) drawShare();
     document.title = (r === "admin" ? "Admin · " : "") + data.teamName;
     $("#teamName").textContent = data.teamName;
     $$("#tabbar a").forEach((a) => a.classList.toggle("on", a.dataset.tab === r));
@@ -727,6 +974,8 @@
     }
     if (e.target.id === "roundDate" && roundDraft) roundDraft.date = e.target.value;
     if (e.target.id === "roundNote" && roundDraft) roundDraft.note = e.target.value;
+    if (e.target.id === "resOpp" && resultDraft) resultDraft.opponent = e.target.value;
+    if (e.target.id === "resDate" && resultDraft) resultDraft.date = e.target.value;
     if (e.target.closest("#fineForm")) {
       const f = e.target.form;
       fineDraft.pid = f.pid.value; fineDraft.reason = f.reason.value; fineDraft.date = f.date.value;
@@ -826,10 +1075,56 @@
 
       // Resultat
       case "deleteResult":
-        if (!confirm("Ta bort resultatet?")) return;
+        if (!confirm("Ta bort matchen?")) return;
         data.results = data.results.filter((r) => r.id !== id);
-        commit("Resultat borttaget");
+        resultDraft = newResultDraft();
+        commit("Match borttagen");
         break;
+      case "statsFilter": statsFilter = el.dataset.v; render(); break;
+      case "resHome": resultDraft.home = el.dataset.v === "1"; render(); break;
+      case "resScore": {
+        const k = el.dataset.k;
+        resultDraft[k] = Math.max(0, resultDraft[k] + Number(el.dataset.d));
+        render();
+        break;
+      }
+      case "resStat": {
+        const st = resultDraft.stats[id] || { g: 0, a: 0 };
+        st[el.dataset.k] = Math.max(0, Number(st[el.dataset.k] || 0) + Number(el.dataset.d));
+        if (st.g || st.a) resultDraft.stats[id] = st; else delete resultDraft.stats[id];
+        render();
+        break;
+      }
+      case "saveResult": {
+        const d = resultDraft;
+        if (!d.opponent.trim()) { toast("Fyll i motståndare"); $("#resOpp").focus(); return; }
+        const res = { id: d.id || uid(), opponent: d.opponent.trim(), date: d.date || today(), home: d.home, us: d.us, them: d.them, stats: JSON.parse(JSON.stringify(d.stats)), created: Date.now() };
+        if (d.id) data.results = data.results.map((r) => (r.id === d.id ? { ...res, created: r.created } : r));
+        else data.results.push(res);
+        resultDraft = newResultDraft();
+        commit(d.id ? "Match uppdaterad" : "Match sparad");
+        break;
+      }
+      case "editResult": {
+        const r = data.results.find((x) => x.id === id);
+        resultDraft = { id: r.id, opponent: r.opponent, date: r.date, home: !!r.home, us: r.us, them: r.them, stats: JSON.parse(JSON.stringify(r.stats || {})) };
+        render(); window.scrollTo({ top: 0, behavior: "smooth" });
+        break;
+      }
+      case "cancelResult": resultDraft = newResultDraft(); render(); break;
+      case "shareKind": shareKind = el.dataset.v; render(); break;
+      case "saveImage": downloadFile(await shareFile()); break;
+      case "shareImage": {
+        const file = await shareFile();
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          try { await navigator.share({ files: [file], title: data.teamName }); }
+          catch (err) { if (err.name !== "AbortError") downloadFile(file); }
+        } else {
+          downloadFile(file);
+          toast("Bilden sparades – skicka den från kamerarullen");
+        }
+        break;
+      }
 
       // Inställningar
       case "logout": sessionStorage.removeItem(SESSION_KEY); location.hash = "#/"; toast("Utloggad"); break;
