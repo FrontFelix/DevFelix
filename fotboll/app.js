@@ -27,7 +27,7 @@
   };
 
   const emptyData = () => ({
-    teamName: "Laget",
+    teamName: "NOL IK",
     adminHash: null,
     players: [],
     pinne: [],
@@ -890,7 +890,7 @@
         data.rules = { pinne: f.pinne.value, boter: f.boter.value, ovrigt: f.ovrigt.value };
         return commit("Regler sparade");
       case "teamForm":
-        data.teamName = v("teamName") || "Laget";
+        data.teamName = v("teamName") || "NOL IK";
         return commit("Lagnamn sparat");
       case "pwForm":
         data.adminHash = await sha256(f.pw.value);
