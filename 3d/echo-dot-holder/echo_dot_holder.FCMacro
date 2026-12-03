@@ -1,0 +1,188 @@
+# -*- coding: utf-8 -*-
+"""Echo Dot 2 vägguttagshållare: parametrisk FreeCAD-modell (steg 1: testbit).
+
+Kör i FreeCAD 1.0: Makro > Makron... > välj den här filen > Kör.
+Eller headless: freecadcmd echo_dot_holder.FCMacro
+
+Första körningen:
+  * skapar dokumentet EchoDotHolder med Spreadsheet "Params" (alla mått),
+  * bygger ChargerCollar (laddarkragen) helt styrd av Params,
+  * sparar EchoDotHolder.FCStd och stl/charger_collar.stl bredvid makrot.
+
+Ändra sedan mått i Params, tryck Recompute (Ctrl+R) och kör makrot igen:
+när ett öppet dokument redan har Params byggs inget nytt, utan
+STL:erna exporteras om från det aktiva dokumentet.
+"""
+import os
+
+import FreeCAD as App
+import MeshPart
+
+DOC_NAME = "EchoDotHolder"
+P = "Params."
+
+# (alias, värde, kommentar). Mått i mm, vinklar i grader.
+PARAMS = [
+    ("# Echo Dot 2:a gen", None, ""),
+    ("dot_diameter", 84, "Dottens diameter"),
+    ("dot_height", 32, "Dottens höjd"),
+    ("dot_port_angle", 0, "MÄT: micro-USB-portens vinkel, 0 = rakt ned i vertical-läget"),
+    ("dot_port_height", 10, "MÄT: portens mitt, mm ovanför Dottens undersida"),
+    ("orientation", 0, "0 = vertical (ovansidan utåt), 1 = shelf (liten hylla)"),
+    ("# Laddare (2xUSB) i uttaget", None, ""),
+    ("charger_width", 42, "MÄT: laddarkroppens bredd (horisontellt)"),
+    ("charger_height", 42, "MÄT: laddarkroppens höjd (vertikalt)"),
+    ("charger_depth", 30, "MÄT: hur långt kroppen sticker ut från uttagets yta"),
+    ("charger_corner_r", 6, "MÄT: hörnradie, = halva bredden om laddaren är rund"),
+    ("collar_depth", 12, "kragens längd längs laddaren"),
+    ("# ESP32-C3 SuperMini", None, ""),
+    ("esp_length", 22.5, ""),
+    ("esp_width", 18, ""),
+    ("esp_height", 5, "inklusive komponenter och USB-C-uttag"),
+    ("antenna_wall", 1.2, "plast över antennen, max 2"),
+    ("# Allmänt", None, ""),
+    ("cable_bend_radius", 10, "för vinklad micro-USB-kontakt"),
+    ("tolerance", 0.3, "spel per sida mot köpta delar"),
+    ("wall", 2.0, "väggtjocklek"),
+    ("# Härledda (ändra inte)", None, ""),
+    ("inner_w", "=charger_width + 2 * tolerance", ""),
+    ("inner_h", "=charger_height + 2 * tolerance", ""),
+    ("inner_r", "=charger_corner_r + tolerance", ""),
+    ("outer_w", "=inner_w + 2 * wall", ""),
+    ("outer_h", "=inner_h + 2 * wall", ""),
+    ("outer_r", "=inner_r + wall", ""),
+]
+
+
+def here():
+    try:
+        return os.path.dirname(os.path.abspath(__file__))
+    except NameError:
+        return App.getUserMacroDir(True)
+
+
+def build_params(doc):
+    sh = doc.addObject("Spreadsheet::Sheet", "Params")
+    sh.set("A1", "Parameter")
+    sh.set("B1", "Värde")
+    sh.set("C1", "Kommentar")
+    row = 2
+    for alias, value, comment in PARAMS:
+        if value is None:  # rubrikrad
+            sh.set(f"A{row}", "'" + alias.lstrip("# "))
+        else:
+            sh.set(f"A{row}", alias)
+            sh.set(f"B{row}", str(value))
+            sh.setAlias(f"B{row}", alias)
+            if comment:
+                sh.set(f"C{row}", "'" + comment)
+        row += 1
+    sh.setColumnWidth("A", 160)
+    sh.setColumnWidth("C", 420)
+    return sh
+
+
+def pos(expr):
+    """Klämmer ett uttryck till >= 0.01, så rund laddare (r = b/2) fungerar."""
+    return f"(({expr}) > 0.01 ? ({expr}) : 0.01)"
+
+
+def rounded_block(doc, name, w, h, r, z0, dz):
+    """Rundad rektangel som solid, centrerad i XY, från z0 till z0 + dz.
+    w, h, r, z0, dz är uttryckssträngar mot Params. Byggd av två lådor och
+    fyra cylindrar, så den regenereras stabilt för alla mått."""
+    parts = []
+    a = doc.addObject("Part::Box", name + "_X")
+    a.setExpression("Length", w)
+    a.setExpression("Width", pos(f"{h} - 2 * {r}"))
+    a.setExpression("Height", dz)
+    a.setExpression("Placement.Base.x", f"-({w}) / 2")
+    a.setExpression("Placement.Base.y", f"-{pos(f'{h} - 2 * {r}')} / 2")
+    a.setExpression("Placement.Base.z", z0)
+    parts.append(a)
+    b = doc.addObject("Part::Box", name + "_Y")
+    b.setExpression("Length", pos(f"{w} - 2 * {r}"))
+    b.setExpression("Width", h)
+    b.setExpression("Height", dz)
+    b.setExpression("Placement.Base.x", f"-{pos(f'{w} - 2 * {r}')} / 2")
+    b.setExpression("Placement.Base.y", f"-({h}) / 2")
+    b.setExpression("Placement.Base.z", z0)
+    parts.append(b)
+    for i, (sx, sy) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+        c = doc.addObject("Part::Cylinder", f"{name}_R{i}")
+        c.setExpression("Radius", r)
+        c.setExpression("Height", dz)
+        c.setExpression("Placement.Base.x", f"{sx} * ({w} / 2 - {r})")
+        c.setExpression("Placement.Base.y", f"{sy} * ({h} / 2 - {r})")
+        c.setExpression("Placement.Base.z", z0)
+        parts.append(c)
+    fuse = doc.addObject("Part::MultiFuse", name)
+    fuse.Shapes = parts
+    fuse.Refine = True
+    if App.GuiUp:
+        for p in parts:
+            p.ViewObject.Visibility = False
+    return fuse
+
+
+def build_collar(doc):
+    outer = rounded_block(doc, "CollarOuter", P + "outer_w", P + "outer_h",
+                          P + "outer_r", "0", P + "collar_depth")
+    inner = rounded_block(doc, "CollarInner", P + "inner_w", P + "inner_h",
+                          P + "inner_r", "-1", P + "collar_depth + 2")
+    cut = doc.addObject("Part::Cut", "ChargerCollar")
+    cut.Base = outer
+    cut.Tool = inner
+    cut.Refine = True
+    cut.Label = "ChargerCollar (testbit)"
+    if App.GuiUp:
+        outer.ViewObject.Visibility = False
+        inner.ViewObject.Visibility = False
+        cut.ViewObject.ShapeColor = (0.92, 0.92, 0.94)
+    return cut
+
+
+# Delar som exporteras som STL: (objektnamn, filnamn)
+EXPORTS = [("ChargerCollar", "charger_collar.stl")]
+
+
+def export_stls(doc, outdir):
+    os.makedirs(outdir, exist_ok=True)
+    for objname, fname in EXPORTS:
+        obj = doc.getObject(objname)
+        if obj is None or obj.Shape.isNull():
+            App.Console.PrintWarning(f"Hoppar över {objname}: ingen form\n")
+            continue
+        mesh = MeshPart.meshFromShape(Shape=obj.Shape, LinearDeflection=0.02,
+                                      AngularDeflection=0.0873, Relative=False)
+        path = os.path.join(outdir, fname)
+        mesh.write(path)
+        bb = obj.Shape.BoundBox
+        App.Console.PrintMessage(
+            f"{path}: {bb.XLength:.1f} x {bb.YLength:.1f} x {bb.ZLength:.1f} mm, "
+            f"volym {obj.Shape.Volume / 1000:.2f} cm3\n")
+
+
+def main():
+    doc = App.ActiveDocument
+    if doc is not None and doc.getObject("Params") is not None:
+        doc.recompute()
+        export_stls(doc, os.path.join(os.path.dirname(doc.FileName) or here(), "stl"))
+        return
+    doc = App.newDocument(DOC_NAME)
+    build_params(doc)
+    doc.recompute()
+    build_collar(doc)
+    doc.recompute()
+    bad = [o.Name for o in doc.Objects if "Invalid" in o.State or "Error" in o.State]
+    if bad:
+        App.Console.PrintError(f"Fel vid recompute: {bad}\n")
+    doc.saveAs(os.path.join(here(), DOC_NAME + ".FCStd"))
+    export_stls(doc, os.path.join(here(), "stl"))
+    if App.GuiUp:
+        import FreeCADGui as Gui
+        Gui.SendMsgToActiveView("ViewFit")
+        Gui.activeDocument().activeView().viewIsometric()
+
+
+main()
